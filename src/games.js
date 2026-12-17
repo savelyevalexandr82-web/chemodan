@@ -104,6 +104,7 @@ const Games = (() => {
     const order = { mate: 0, trap: 1, queen: 2, passed: 3 }, seen = {};
     rep.finds.sort((a, b) => (b.res === 2) - (a.res === 2) || order[a.type] - order[b.type] || b.at - a.at);
     rep.top = rep.finds.filter((f) => { const k = f.type; seen[k] = (seen[k] || 0) + 1; return seen[k] <= 2; }).slice(0, 5);
+    for (const f of rep.finds) if (rep.top.length < 4 && !rep.top.includes(f)) rep.top.push(f);
     return rep;
   }
   return { load, scan, analyze, uci };

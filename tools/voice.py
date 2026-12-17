@@ -22,11 +22,12 @@ def spoken(t):
     t = re.sub(r'([a-h][1-8])[–-]([a-h][1-8])', lambda m: sqs(m[1]) + ', ' + sqs(m[2]), t)
     t = re.sub(r'…?(?<![А-Яа-яЁё])(Кр|[ФЛСК])([a-h][1-8])', lambda m: PC[m[1]] + ' ' + sqs(m[2]), t)
     t = re.sub(r'…?(?<![A-Za-z])([a-h][1-8])(?![A-Za-z0-9])', lambda m: sqs(m[1]), t)
-    t = re.sub(r'(?<=лини[ию] )([a-h])(?![a-z])', lambda m: F[m[1]], t)
+    t = re.sub(r'(?<=ини[яию] )([a-h])(?![a-z])', lambda m: F[m[1]], t)
     return t.replace('Lichess', 'Ли́чесс')
 MOOD = {'вопрос': 'с азартом, подначивает', 'подсказка': 'тихо, по секрету', 'верный ход': 'радуется', 'рассказ': 'спокойно, с улыбкой', 'совет': 'по-доброму, серьёзно', 'ход': 'коротко и ровно', '': 'по смыслу фразы'}
+SAY = {'tetrad-5-zashchita': 'За белых не ставь слона на цэ три, это ошибка. Шестым ходом играй конь цэ три, и позиция прекрасная.'}
 for x in L:
-    x['say'] = spoken(x['text']); x['mood'] = 'шёпотом, как в театре' if x['where'].startswith('Кино') and x['how'] == 'рассказ' else 'виновато, с юмором' if x['id'].startswith('duel') else MOOD[x['how']]
+    x['say'] = SAY.get(x['id']) or spoken(x['text']); x['mood'] = 'шёпотом, как в театре' if x['where'].startswith('Кино') and x['how'] == 'рассказ' else 'виновато, с юмором' if x['id'].startswith('duel') else MOOD[x['how']]
 left = sorted({w for x in L for w in re.findall(r'\S*[A-Za-z0-9]\S*', x['say'])})
 print('реплик', len(L), 'из них ходов', sum(x['how'] == 'ход' for x in L), 'знаков', sum(len(x['say']) for x in L), '| не раскрыто:', left)
 (R / 'voice').mkdir(exist_ok=True)
