@@ -1,6 +1,6 @@
 // Наполнение чемоданчика. Шаг урока:
 //   { m: 'e4 e5', t: 'текст' }              — показать ходы
-//   { ask: 'Nxf7', t, hint, ok, alt: [] }   — игрок находит ход сам; alt — тоже хорошие ходы
+//   { ask: 'Nxf7', t, hint, ok, alt: [] }   — игрок находит ход сам; alt — тоже хорошие ходы, why — чем они слабее
 // pre — ходы, с которых начинается доска. side: w | b — за кого играем.
 const TRAPS = [
   {
@@ -112,7 +112,9 @@ const HUNT = [
       { m: 'Qxd4', t: 'Чёрный ферзь взял пешку в центре. Она казалась бесплатной.' },
       { ask: 'Bb5+', t: 'Забери ферзя.', hint: 'Слон d3 заслоняет твоего ферзя. Убери его с шахом.', ok: 'Вскрытое нападение! Чёрные закрываются от шаха…' },
       { m: 'Bd7', t: '…а ферзь стоит под боем.' },
-      { ask: 'Qxd4', alt: ['Bxd7+'], t: 'Забирай.', hint: 'По линии d.', ok: 'Ферзь пойман. Пятый из пяти.' },
+      { ask: 'Bxd7+', alt: ['Qxd4'], why: 'Ферзя возьмёшь, но чёрные заберут слона b5. Есть ход сильнее.', t: 'Не спеши брать ферзя. Найди ход ещё сильнее.', hint: 'Твой слон под боем. Пусть сначала заберёт фигуру с шахом.', ok: 'Промежуточный шах! Слон взят, а ферзь никуда не денется.' },
+      { m: 'Kxd7', t: 'Король бьёт слона. А ферзь так и стоит под боем.' },
+      { ask: 'Qxd4', t: 'Забирай.', hint: 'По линии d.', ok: 'Ферзь пойман. Пятый из пяти.' },
     ],
   },
 ];
@@ -302,7 +304,7 @@ otkrytie tetrad-vstuplenie tetrad-itog ferz-vstuplenie ferz-itog karta-vstupleni
 partii-vstuplenie partii-smotryu partii-nashel partii-chisto partii-net partii-malo partii-svyaz
 pismo-nachalo pismo-malo pismo-seredina pismo-konec harakter-ohotnik harakter-romantik harakter-sobiratel harakter-molniya harakter-strazh
 tetrad-1-3 tetrad-1-7 tetrad-2-1 tetrad-2-8-otvet tetrad-3-2 tetrad-3-5-otvet tetrad-4-3 tetrad-4-6-otvet tetrad-5-1 tetrad-5-9-otvet
-ferz-1-1 ferz-1-3 ferz-2-3 ferz-3-2-otvet ferz-4-5 ferz-5-1 ferz-5-4-otvet
+ferz-1-1 ferz-1-3 ferz-2-3 ferz-3-2-otvet ferz-4-5 ferz-5-1 ferz-5-6-otvet
 karta-1-3 karta-2-1 karta-3-1 karta-4-1 karta-5-3 karta-6-1 karta-7-2 karta-8-3 karta-9-3
 kino-1 kino-2 kino-3 kino-6 kino-7-otvet kino-12 kino-13-otvet kino-15-otvet
 duel-poimal-1 duel-poimal-2 duel-poimal-3`.trim().split(/\s+/);

@@ -259,7 +259,7 @@ function lesson({ name, right, side, pre = '', steps, finish, vid = '' }) {
     const st = steps[n], u = uciOf(m), is = (t) => u === uciOf(Chess.san(board.state, t));
     if (is(st.ask) || (st.accept || []).includes(u)) { win(m); return; }
     board.back(); sound('Error');
-    if ((st.alt || []).some(is)) { line('tozhe-horosho'); return; }
+    if ((st.alt || []).some(is)) { st.why ? write(st.why) : line('tozhe-horosho'); return; }
     const ms = Date.now() - since; since = Date.now();
     miss++; rec.miss++; if (board.state.b[m.to]) rec.greedy++; if (ms < 2500) rec.quick++;
     note(key(), rec); keep();
@@ -299,7 +299,7 @@ function lesson({ name, right, side, pre = '', steps, finish, vid = '' }) {
     bubble.parentNode.appendChild(probe);
     steps.forEach((st, i) => {
       const nt = `<div class="nota">${nota((st.ask || st.m).split(' '), pos[i].ply)}</div>`;
-      for (const h of st.ask ? [`<b>${st.t}</b>`, nt + st.ok, st.hint] : [nt + st.t]) { probe.innerHTML = h; top = Math.max(top, probe.offsetHeight); }
+      for (const h of st.ask ? [`<b>${st.t}</b>`, nt + st.ok, st.hint, st.why || ''] : [nt + st.t]) { probe.innerHTML = h; top = Math.max(top, probe.offsetHeight); }
     });
     probe.remove(); bubble.style.minHeight = Math.max(top, 84) + 'px';
     // Кнопки не должны заезжать под нижнюю панель: на низком экране доска чуть меньше
