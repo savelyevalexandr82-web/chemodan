@@ -54,6 +54,14 @@ const hasVoice = (id) => VOICE.includes(id);
 const voiceBuf = (id) => words[id] || (words[id] = fetch(voiceUrl(id)).then((r) => { if (!r.ok) throw 0; return r.arrayBuffer(); })
   .then((b) => new Promise((y, n) => ac.decodeAudioData(b, y, n))).catch((e) => { delete words[id]; throw e; }));
 function quiet() { turn++; if (talk) { const t = talk; talk = null; try { t.stop(); } catch (e) {} } lips(false); }
+// Заранее качаем голос урока, по три файла сразу, чтобы ходы не ждали сеть
+let queueNo = 0;
+function preload(ids) {
+  const my = ++queueNo, L = [...new Set(ids)].filter((id) => id && hasVoice(id) && !words[id]);
+  if (!ac || store.mute) return;
+  const next = async () => { while (L.length && my === queueNo) { try { await voiceBuf(L.shift()); } catch (e) {} } };
+  next(); next(); next();
+}
 // Сказать реплики по очереди. Обещание выполняется, когда дедушка договорил или его перебили
 async function speak(...ids) {
   ids = ids.filter((id) => id && hasVoice(id));
@@ -62,7 +70,9 @@ async function speak(...ids) {
   const my = turn;
   for (const id of ids) {
     let b;
-    try { b = await voiceBuf(id); } catch (e) { continue; }
+    // Ход без голоса лучше, чем пауза: медленную сеть ждём недолго
+    try { b = await Promise.race([voiceBuf(id), sleep(id.startsWith('hod-') ? 1500 : 6000)]); } catch (e) { continue; }
+    if (!b && my === turn) continue;
     if (my !== turn) return;
     await new Promise((end) => {
       talk = ac.createBufferSource(); talk.buffer = b; talk.connect(ac.destination);
@@ -112,11 +122,14 @@ function react(name, hold = 3400) {
   }).catch(() => {});
 }
 // Пока звучит голос, у дедушки двигаются губы
+// Между короткими репликами губы не останавливаем, иначе дедушка дёргается
 function lips(on) {
-  if (on === lips.on) return;
-  lips.on = on;
-  if (on) react('talk', 0); else if ($('.ded', pageEl)) show(FX.idle, ++mood);
+  clearTimeout(lips.off);
+  if (on) { if (!lips.on || !$('.ded', pageEl)?.dataset.talk) { lips.on = true; const d = $('.ded', pageEl); if (d) d.dataset.talk = 1; react('talk', 0); } return; }
+  if (!lips.on) return;
+  lips.off = setTimeout(() => { lips.on = false; const d = $('.ded', pageEl); if (d) { delete d.dataset.talk; show(FX.idle, ++mood); } }, 420);
 }
+document.addEventListener('visibilitychange', () => { if (document.hidden) quiet(); });
 const sndIcon = () => { $('#snd').classList.toggle('off', store.mute); $('#snd').ariaLabel = store.mute ? 'Включить звук' : 'Выключить звук'; };
 $('#snd').onclick = () => { store.mute = !store.mute; if (store.mute) quiet(); keep(); sndIcon(); };
 sndIcon();
@@ -246,7 +259,7 @@ function lesson({ name, right, side, pre = '', steps, finish, vid = '' }) {
     const moves = st.m.split(' ');
     write(`<div class="nota">${nota(moves, pos[i].ply)}</div>${st.t}`); ui();
     for (const t of moves) {
-      await sleep(calm ? 60 : 330);
+      await sleep(calm ? 60 : vid && hasVoice(moveLine(t).id) && !store.mute ? 130 : 330);
       if (!alive() || n !== i || !busy) return;
       board.go(Chess.san(board.state, t));
       if (vid) await speak(moveLine(t).id);
@@ -264,7 +277,7 @@ function lesson({ name, right, side, pre = '', steps, finish, vid = '' }) {
     watch.streak = clean ? watch.streak + 1 : 0;
     const seen = !vid ? '' : shown ? 'pokazal' : watch.streak === 3 ? 'seriya-3' : watch.streak === 6 ? 'seriya-6' : rec.miss && !rec.hint ? 'so-vtoroy' : '';
     write(`${san ? `<div class="nota">${nota([san], pos[n].ply)}</div>` : ''}${st.ok}${seen ? `<div class="seen">${LINES[seen]}</div>` : ''}`, 'good');
-    if (final) setTimeout(() => sound('Confirmation'), 250);
+    if (final) setTimeout(() => sound('Confirmation'), hasVoice(voice('-otvet')) && !store.mute ? 0 : 250);
     const id = voice('-otvet');
     if (vid && hasVoice(id)) speak(moveLine(st.ask).id, id, seen); else react(shown ? 'vo' : final ? 'ha' : ['krasivo', 'vo'][n % 2]);
     ui();
@@ -305,6 +318,7 @@ function lesson({ name, right, side, pre = '', steps, finish, vid = '' }) {
     if (n < 1) return;
     busy = false; board.set(pos[n - 1].s, pos[n - 1].last); open(n - 1);
   };
+  if (vid) preload(steps.flatMap((st, k) => { const v = `${vid}-${k + 1}`, m = (st.ask || st.m).split(' ').map((x) => moveLine(x).id); return st.ask ? [v + '-vopros', ...m, v + '-otvet', v + '-podskazka'] : [...m, v]; }).concat(vid + '-zashchita', 'ne-to', 'ne-to-vzyatie', 'ne-to-tiho'));
   open(0);
 }
 
@@ -630,7 +644,7 @@ $('.box').onclick = async (e) => {
 let opening1 = false;
 async function unlock() {
   if (opening1) return;
-  opening1 = true; eventKey('open'); wake();
+  opening1 = true; eventKey('open'); wake(); preload(['otkrytie', 'tetrad-vstuplenie', 'ferz-vstuplenie', 'kino-vstuplenie']);
   const key = $('.key'), lid = $('.lid'), glow = $('.glow');
   const play = (el, frames, opt) => el.animate ? el.animate(frames, { fill: 'forwards', ...opt }).finished.catch(() => {}) : sleep(0);
   if (!calm && key.animate) {
@@ -654,7 +668,7 @@ async function unlock() {
   }
   homeEl.classList.add('open'); refresh();
   $('.box').querySelectorAll('button').forEach((b) => (b.tabIndex = 0));
-  ['krasivo', 'oy', 'vo'].forEach((n) => clip(n).catch(() => {}));
+  ['talk', 'krasivo', 'oy', 'vo'].forEach((n) => clip(n).catch(() => {}));
   speak('otkrytie');
 }
 $('#turn').onclick = $('.lid').onclick = unlock;

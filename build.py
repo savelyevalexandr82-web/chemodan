@@ -1,5 +1,5 @@
 """Сборка: python3 build.py
-dist/Chemodan.html — всё в одном файле, открывается без интернета.
+dist/Chemodan.html — одним файлом для просмотра, голос берётся из интернета.
 dist/chemodan.js   — для Тильды, картинки и голос берёт из dist рядом с собой."""
 from pathlib import Path as P
 import base64, json, re, shutil
@@ -35,13 +35,13 @@ FX = {n: 'fx/' + n + '.webp' for n in CLIPS} | {'k_' + n: 'fx/kart-' + n + '.web
 VOICE = sorted(p.stem for p in (S / 'voice').glob('*.mp3'))
 s = s.replace('/*VOICE*/[]', json.dumps(VOICE))
 
-# Один файл: всё внутри, кроме голоса, если его больше 8 МБ
+# Один файл: всё внутри. Если голоса больше 8 МБ, он берётся с CDN, нужен интернет
 h = s
 for f in IMG:
     h = h.replace(f, uri(f))
 h = h.replace('/*FX*/{}', json.dumps({k: uri(v) for k, v in FX.items()}))
 small = sum((S / 'voice' / (v + '.mp3')).stat().st_size for v in VOICE) < 8e6
-h = h.replace('/*VURL*/null', '(n=>(' + json.dumps({v: uri('voice/' + v + '.mp3') for v in VOICE} if small else {}) + ')[n])')
+h = h.replace('/*VURL*/null', '(n=>(' + json.dumps({v: uri('voice/' + v + '.mp3') for v in VOICE}) + ')[n])' if small else "(n=>'https://cdn.jsdelivr.net/gh/savelyevalexandr82-web/chemodan@main/dist/voice/'+n+'.mp3')")
 (D / 'Chemodan.html').write_text(h)
 
 # Тильда
