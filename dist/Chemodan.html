@@ -1108,9 +1108,8 @@ function moveText(m, board) {
   return (pieceName[v.toLowerCase()] || "") + " " + from + (board[to] ? "×" : "–") + to;
 }
 function scrollTop() {
-  let top = root.host.getBoundingClientRect().top;
-  if (top < 0 || top > innerHeight * 0.3)
-    root.host.scrollIntoView({ behavior: reduce ? "auto" : "smooth", block: "start" });
+  // Чемоданчик живёт в своём окне: просто возвращаемся наверх, чтобы плашка «К чемоданчику» не закрывала заголовок
+  scrollTo({ top: 0, behavior: reduce ? "auto" : "smooth" });
 }
 
 // Звуки ходов как на Lichess. Браузер разрешает звук только после
