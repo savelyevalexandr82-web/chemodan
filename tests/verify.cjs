@@ -5,7 +5,7 @@ const ok=(a,b,t)=>{if(a!==b)throw Error(t+': '+a+' вместо '+b)};
 ok(perft(C.start(),3),8902,'perft');ok(perft(C.fromFen('r3k2r/p1ppqpb1/bn2pnp1/3PN3/1p2P3/2N2Q1p/PPPBBPPP/R3K2R w KQkq -'),3),97862,'kiwipete');
 ok(perft(C.fromFen('8/2p5/3p4/KP5r/1R3p1k/8/4P1P1/8 w - -'),4),43238,'p3');
 const asks=[];
-for(const [g,L] of Object.entries({...D,FILM:[{name:'Опера',...D.FILM}]}))for(const x of L){
+for(const [g,L] of Object.entries({TRAPS:D.TRAPS,HUNT:D.HUNT,OPENINGS:D.OPENINGS,FILM:[{name:'Опера',...D.FILM}]}))for(const x of L){
  let s=C.start(),n=0;const go=t=>{const m=C.san(s,t);s=C.play(s,m);n++;
   const mate=C.check(s)&&!C.legal(s).length;ok(/#/.test(t),mate,x.name+' '+t+' мат');ok(/[+#]/.test(t),C.check(s),x.name+' '+t+' шах')};
  for(const t of(x.pre||'').split(' ').filter(Boolean))go(t);

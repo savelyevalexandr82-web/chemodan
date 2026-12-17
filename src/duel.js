@@ -937,7 +937,7 @@ header {
   font: 12px Arial;
   color: #8a6a48;
 }
-</style><section><main><header><button id="sound" class="alt" aria-label="Звук включён">🔊</button></header><article></article></main></section>`;
+</style><section><main><header style="display:none"><button id="sound" class="alt" aria-label="Звук включён">🔊</button></header><article></article></main></section>`;
 const $ = (s) => root.querySelector(s),
   a = $("article"),
   btn = (t, id, alt = false) =>
@@ -1014,6 +1014,17 @@ const lessons = [
     },
   ],
 ];
+// Фразы для озвучки: id файла → текст. Остальные реплики дуэли собираются из этих кусков.
+globalThis.DUEL_LINES = {};
+[["vopros", prompts], ["podskazka", hints], ["pochemu", why]].forEach(([k, L]) => L.forEach((t, i) => (DUEL_LINES[`duel-${k}-${i + 1}`] = t)));
+lessons.forEach((L, i) => L.forEach((st, j) => (DUEL_LINES[`duel-razbor-${i + 1}-${j + 1}`] = st.t)));
+Object.assign(DUEL_LINES, {
+  "duel-nastroy": "Вот это настрой!", "duel-spokoino": "Начнём спокойно.", "duel-podsvetil": "Я подсветил фигуру. Найди поле для удара.",
+  "duel-upustil": "Мат был, но ты его пропустил — теперь его уже нет. Вернём позицию?", "duel-odin-hod": "Шах! Ой… У меня только один ход.", "duel-smotri": "Смотри внимательно.",
+  "duel-poimal-1": "Поймал! А я уже тянулся за ферзём.", "duel-poimal-2": "Ну и конь! Мой слон стоит рядом, а побить не может.", "duel-poimal-3": "Вот так обмен! Мне ферзь, тебе партия.", "duel-vot-mat": "Вот и мат.",
+  "duel-quiz-1": "Вопрос: почему мой король не может побить ферзя?", "duel-quiz-2": "Вопрос: почему мой слон e2 не побил коня?", "duel-quiz-3": "Вопрос: что мне надо было сыграть вместо взятия ферзя?",
+  "duel-verno": "Верно!", "duel-ne-sovsem": "Не совсем. Давай по шагам.", "duel-povtor": "Смотри, как мы дошли до этой позиции.",
+});
 // Карточки на финальном экране: как поймать соперника и как не попасться самому.
 const rules = [
   "Пункт f7 в начале партии защищает только король. Не оставляй его без защиты.",
@@ -1070,7 +1081,7 @@ function initSound() {
   }
 }
 function sfx(name) {
-  if (!sound || !ac || !buf[name]) return;
+  if (!sound || store.mute || !ac || !buf[name]) return;
   ac.resume();
   let src = ac.createBufferSource(),
     g = ac.createGain();
@@ -1139,6 +1150,7 @@ function say(text, face = "thinking", me = "") {
   $(".talk").innerHTML = `<img alt="" src="${G[face]}"><div class="bubble">${text}</div>`;
   $(".me").textContent = me;
   $(".me").hidden = !me;
+  if (!text.includes("dots")) dedSays(text);
 }
 // «Дедушка думает»: три точки перед ответным ходом.
 async function think(ms = 600) {
@@ -1819,7 +1831,7 @@ function finish() {
         )
         .join("")}</div>
       <div class="course"><strong>Перестань проигрывать в дебюте за 10 ходов</strong><span>Курс «Ловушки, которые работают»: 41 ловушка в 5 главах. Каждую ловушку сначала ставишь сам, потом учишься не попадаться.</span><div class="proof small"><b>🔥 22 919 365 раз</b>игроки на Lichess попались в ловушки курса</div><span>Тебе осталось узнать ещё 38.</span></div>
-      <a class="go" href="${link(score)}">Показать 41 ловушку →</a>
+      <a class="go" target="_blank" rel="noopener" href="${link(score)}">Показать 41 ловушку →</a>
       <div class="pair">${btn("Бросить вызов другу", "share", true)}${btn("Сыграть ещё раз", "again", true)}</div></div><img src="${score === 3 ? G.excited : G.teaching}" alt=""></div>`;
   on("again", home);
   on("share", share);

@@ -21,21 +21,27 @@ for n in ['cg', 'style']:
     s = s.replace('/*' + n + '.css*/', (S / (n + '.css')).read_text())
 s = s.replace('playfair.woff', uri('playfair.woff'))
 s = s.replace('/*SND*/{}', json.dumps({n: uri('snd/' + n + '.mp3') for n in ['Move', 'Capture', 'Error', 'Confirmation']}))
-for n in ['pieces', 'cg', 'engine', 'content', 'app', 'duel']:
+for n in ['pieces', 'cg', 'engine', 'content', 'traps', 'games', 'app', 'duel']:
     t = '<script src="' + n + '.js"></script>'
     assert t in s, n
     s = s.replace(t, '<script>' + (S / (n + '.js')).read_text() + '</script>')
 
-IMG = ['case.webp', 'lid.webp', 'idle.webp', 'map.png']
-FX = ['tss', 'ha', 'oy', 'krasivo', 'smotri']
+assert '<script src=' not in s, 'не все скрипты собраны'
+IMG = ['case.webp', 'lid.webp', 'map.png', 'author.webp']
+CLIPS = ['idle', 'talk', 'vo', 'pochemu', 'palec', 'oy', 'krasivo', 'smotri', 'hm', 'priehali', 'ha', 'tss']
+CARDS = ['ha', 'krasivo', 'palec', 'oy', 'hm']
+FX = {n: 'fx/' + n + '.webp' for n in CLIPS} | {'k_' + n: 'fx/kart-' + n + '.webp' for n in CARDS}
+(S / 'voice').mkdir(exist_ok=True)
+VOICE = sorted(p.stem for p in (S / 'voice').glob('*.mp3'))
+s = s.replace('/*VOICE*/[]', json.dumps(VOICE))
 
-# Один файл
+# Один файл: всё внутри, кроме голоса, если его больше 8 МБ
 h = s
 for f in IMG:
     h = h.replace(f, uri(f))
-h = h.replace("FX[n] + '.webp'", "FX[n].webp").replace("FX[n] + '.mp3'", "FX[n].mp3")
-for n in FX:
-    h = h.replace("'fx/" + n + "'", json.dumps({e: uri('fx/' + n + '.' + e) for e in ('webp', 'mp3')}))
+h = h.replace('/*FX*/{}', json.dumps({k: uri(v) for k, v in FX.items()}))
+small = sum((S / 'voice' / (v + '.mp3')).stat().st_size for v in VOICE) < 8e6
+h = h.replace('/*VURL*/null', '(n=>(' + json.dumps({v: uri('voice/' + v + '.mp3') for v in VOICE} if small else {}) + ')[n])')
 (D / 'Chemodan.html').write_text(h)
 
 # Тильда
@@ -44,8 +50,13 @@ assert t != s
 for f in IMG:
     t = t.replace(f, '%BASE%' + f)
     shutil.copy(S / f, D / f)
-t = t.replace("'fx/", "'%BASE%fx/")
-shutil.copytree(S / 'fx', D / 'fx', dirs_exist_ok=True)
+t = t.replace('/*FX*/{}', json.dumps({k: '%BASE%' + v for k, v in FX.items()}))
+t = t.replace('/*VURL*/null', "(n=>'%BASE%voice/'+n+'.mp3')")
+(D / 'fx').mkdir(exist_ok=True)
+for v in FX.values():
+    shutil.copy(S / v, D / v)
+shutil.copytree(S / 'voice', D / 'voice', dirs_exist_ok=True)
 (D / 'chemodan.js').write_text(
     '(()=>{const b=document.currentScript.src.replace(/[^/]*$/,"");'
     'document.getElementById("case64").srcdoc=' + json.dumps(t) + '.split("%BASE%").join(b)})();')
+print('голос:', len(VOICE), 'файлов')
