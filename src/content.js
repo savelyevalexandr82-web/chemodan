@@ -295,16 +295,15 @@ const NATURES = {
 };
 const CHAPTERS = ['', 'Мат в первые ходы', 'Удар по f7 и f2', 'Жадность наказуема', 'Неожиданные удары', 'Продвинутые ловушки'];
 
-// Ход голосом: «Конь рубит дэ пять, шах». Файл hod-kon-x-d5-shah.mp3 один на все уроки
-const PIECE = { K: ['korol', 'Король'], Q: ['ferz', 'Ферзь'], R: ['ladya', 'Ладья'], B: ['slon', 'Слон'], N: ['kon', 'Конь'], '': ['peshka', 'Пешка'] };
-const FILE = { a: 'а', b: 'бэ', c: 'цэ', d: 'дэ', e: 'е', f: 'эф', g: 'жэ', h: 'аш' };
-const DIGIT = ['', 'один', 'два', 'три', 'четыре', 'пять', 'шесть', 'семь', 'восемь'];
-const sqSay = (q) => FILE[q[0]] + ' ' + DIGIT[q[1]];
-function moveLine(san) {
-  const end = san.includes('#') ? ['-mat', ', мат'] : san.includes('+') ? ['-shah', ', шах'] : ['', ''];
-  if (/^O-O-O/.test(san)) return { id: 'hod-dlinnaya-rokirovka' + end[0], text: 'Длинная рокировка' + end[1] };
-  if (/^O-O/.test(san)) return { id: 'hod-korotkaya-rokirovka' + end[0], text: 'Короткая рокировка' + end[1] };
-  const [, p, x, to] = /^([KQRBN]?)[a-h]?[1-8]?(x?)([a-h][1-8])/.exec(san), [id, word] = PIECE[p];
-  return { id: `hod-${id}${x ? '-x' : ''}-${to}${end[0]}`, text: `${word} ${x ? 'рубит ' : ''}${sqSay(to)}${end[1]}` };
-}
-if (typeof module !== 'undefined') module.exports = { TRAPS, HUNT, OPENINGS, FILM, LINES, NATURES, moveLine, sqSay };
+// Что дедушка произносит вслух. Только главная мысль: соблазн в начале, вывод в конце.
+// Записи остальных реплик лежат в src/voice: чтобы вернуть фразу, добавьте сюда её имя.
+const SPOKEN = `
+otkrytie tetrad-vstuplenie tetrad-itog ferz-vstuplenie ferz-itog karta-vstuplenie kino-vstuplenie kino-itog
+partii-vstuplenie partii-smotryu partii-nashel partii-chisto partii-net partii-malo partii-svyaz
+pismo-nachalo pismo-malo pismo-seredina pismo-konec harakter-ohotnik harakter-romantik harakter-sobiratel harakter-molniya harakter-strazh
+tetrad-1-3 tetrad-1-7 tetrad-2-1 tetrad-2-8-otvet tetrad-3-2 tetrad-3-5-otvet tetrad-4-3 tetrad-4-6-otvet tetrad-5-1 tetrad-5-9-otvet
+ferz-1-1 ferz-1-3 ferz-2-3 ferz-3-2-otvet ferz-4-5 ferz-5-1 ferz-5-4-otvet
+karta-1-3 karta-2-1 karta-3-1 karta-4-1 karta-5-3 karta-6-1 karta-7-2 karta-8-3 karta-9-3
+kino-1 kino-2 kino-3 kino-6 kino-7-otvet kino-12 kino-13-otvet kino-15-otvet
+duel-poimal-1 duel-poimal-2 duel-poimal-3`.trim().split(/\s+/);
+if (typeof module !== 'undefined') module.exports = { TRAPS, HUNT, OPENINGS, FILM, LINES, NATURES, SPOKEN };

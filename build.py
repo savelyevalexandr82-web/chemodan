@@ -28,11 +28,12 @@ for n in ['pieces', 'cg', 'engine', 'content', 'traps', 'games', 'app', 'duel']:
 
 assert '<script src=' not in s, 'не все скрипты собраны'
 IMG = ['case.webp', 'lid.webp', 'map.png', 'author.webp']
-CLIPS = ['idle', 'talk', 'vo', 'pochemu', 'palec', 'oy', 'krasivo', 'smotri', 'hm', 'priehali', 'ha', 'tss']
 CARDS = ['ha', 'krasivo', 'palec', 'oy', 'hm']
-FX = {n: 'fx/' + n + '.webp' for n in CLIPS} | {'k_' + n: 'fx/kart-' + n + '.webp' for n in CARDS}
+FX = {'ded': 'fx/ded.webp', 'rad': 'fx/ded-rad.webp'} | {'k_' + n: 'fx/kart-' + n + '.webp' for n in CARDS}
 (S / 'voice').mkdir(exist_ok=True)
-VOICE = sorted(p.stem for p in (S / 'voice').glob('*.mp3'))
+SPOKEN = re.search(r'SPOKEN = `([^`]+)`', (S / 'content.js').read_text())[1].split()
+VOICE = [v for v in SPOKEN if (S / 'voice' / (v + '.mp3')).exists()]
+print('нет записи:', sorted(set(SPOKEN) - set(VOICE)))
 s = s.replace('/*VOICE*/[]', json.dumps(VOICE))
 
 # Один файл: всё внутри. Если голоса больше 8 МБ, он берётся с CDN, нужен интернет
@@ -55,7 +56,9 @@ t = t.replace('/*VURL*/null', "(n=>'%BASE%voice/'+n+'.mp3')")
 (D / 'fx').mkdir(exist_ok=True)
 for v in FX.values():
     shutil.copy(S / v, D / v)
-shutil.copytree(S / 'voice', D / 'voice', dirs_exist_ok=True)
+(D / 'voice').mkdir(exist_ok=True)
+for v in VOICE:
+    shutil.copy(S / 'voice' / (v + '.mp3'), D / 'voice')
 (D / 'chemodan.js').write_text(
     '(()=>{const b=document.currentScript.src.replace(/[^/]*$/,"");'
     'document.getElementById("case64").srcdoc=' + json.dumps(t) + '.split("%BASE%").join(b)})();')

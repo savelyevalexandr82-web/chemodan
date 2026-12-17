@@ -10,8 +10,7 @@ section {
   background: radial-gradient(ellipse at 75% 40%, #f6dfb4, transparent 58%), #fbf3e4;
   color: #372317;
   font:
-    16px/1.45 Arial,
-    sans-serif;
+    16px/1.45 -apple-system,"Segoe UI",Roboto,Arial,sans-serif;
   padding: 24px 4%;
   min-height: min(840px, 100svh);
 }
@@ -32,7 +31,7 @@ header {
   font: bold 17px Playfair, Georgia;
 }
 small {
-  font: bold 11px Arial;
+  font: bold 11px -apple-system,"Segoe UI",Roboto,Arial,sans-serif;
   letter-spacing: 1.6px;
   color: var(--wine);
   text-transform: uppercase;
@@ -55,7 +54,7 @@ button {
   border: none;
   border-radius: 12px;
   padding: 15px 19px;
-  font: bold 15px Arial;
+  font: bold 15px -apple-system,"Segoe UI",Roboto,Arial,sans-serif;
   background: var(--wine);
   color: white;
   touch-action: manipulation;
@@ -129,7 +128,7 @@ button.alt {
 .sq b,
 .sq i {
   position: absolute;
-  font: bold clamp(8px, 1vw, 12px) Arial;
+  font: bold clamp(8px, 1vw, 12px) -apple-system,"Segoe UI",Roboto,Arial,sans-serif;
   left: 2px;
   top: 1px;
 }
@@ -753,7 +752,7 @@ header {
 /* Финал: курс, закрытая карточка, вызов другу */
 .trap em {
   grid-column: 1 / -1;
-  font: normal 12px Arial;
+  font: normal 12px -apple-system,"Segoe UI",Roboto,Arial,sans-serif;
   color: #a07a4f;
 }
 .trap.locked {
@@ -869,7 +868,7 @@ header {
   width: 100%;
   margin-top: 6px;
   padding: 8px;
-  font: 14px Arial;
+  font: 14px -apple-system,"Segoe UI",Roboto,Arial,sans-serif;
   border: 1px solid #dec69f;
   border-radius: 8px;
 }
@@ -934,9 +933,11 @@ header {
 .share-tip {
   text-transform: none;
   letter-spacing: 0;
-  font: 12px Arial;
+  font: 12px -apple-system,"Segoe UI",Roboto,Arial,sans-serif;
   color: #8a6a48;
 }
+.talk{min-height:118px}.talk .ded{position:relative;flex:none;width:88px;height:88px;margin:6px;border-radius:50%;box-shadow:0 0 0 3px #fff6df,0 0 0 6px #c99a45,0 7px 15px #54220a38}
+.talk .ded img{width:100%;height:100%;max-width:none;max-height:none;border-radius:50%;object-fit:cover;animation:none}
 </style><section><main><header style="display:none"><button id="sound" class="alt" aria-label="Звук включён">🔊</button></header><article></article></main></section>`;
 const $ = (s) => root.querySelector(s),
   a = $("article"),
@@ -1147,7 +1148,9 @@ function home() {
 const sq = (x) => $('[data-x="' + x + '"]');
 function say(text, face = "thinking", me = "") {
   if (me === null) me = $(".me").textContent;
-  $(".talk").innerHTML = `<img alt="" src="${G[face]}"><div class="bubble">${text}</div>`;
+  // Портрет один и не перерисовывается, меняется только текст
+  if (!$(".talk .ded")) $(".talk").innerHTML = `<div class="ded"><img alt="Дедушка" src="${FX.ded}"></div><div class="bubble"></div>`;
+  $(".talk .bubble").innerHTML = text;
   $(".me").textContent = me;
   $(".me").hidden = !me;
   if (!text.includes("dots")) dedSays(text);

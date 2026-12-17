@@ -46,89 +46,56 @@ function sound(n) {
   s.buffer = bufs[n]; g.gain.value = .7; s.connect(g).connect(ac.destination); s.start();
 }
 // ---------- Голос ----------
-// Файлы лежат в src/voice, имя файла = id реплики. Чего нет, то просто не звучит.
-// VOICE — список готовых файлов, его вписывает build.py.
-const words = {};
-let talk = null, turn = 0;
+// Дедушка говорит только главное: список SPOKEN в content.js. Ходы, подсказки и ошибки остаются текстом.
+const words = {}, told = new Set();
+let talk = null, turn = 0, wait = 0;
 const hasVoice = (id) => VOICE.includes(id);
 const voiceBuf = (id) => words[id] || (words[id] = fetch(voiceUrl(id)).then((r) => { if (!r.ok) throw 0; return r.arrayBuffer(); })
   .then((b) => new Promise((y, n) => ac.decodeAudioData(b, y, n))).catch((e) => { delete words[id]; throw e; }));
-function quiet() { turn++; if (talk) { const t = talk; talk = null; try { t.stop(); } catch (e) {} } lips(false); }
-// Заранее качаем голос урока, по три файла сразу, чтобы ходы не ждали сеть
-let queueNo = 0;
-function preload(ids) {
-  const my = ++queueNo, L = [...new Set(ids)].filter((id) => id && hasVoice(id) && !words[id]);
-  if (!ac || store.mute) return;
-  const next = async () => { while (L.length && my === queueNo) { try { await voiceBuf(L.shift()); } catch (e) {} } };
-  next(); next(); next();
+// Обрываем мягко: голос затухает, а не щёлкает
+function quiet() {
+  turn++; clearTimeout(wait); glow(false);
+  if (!talk) return;
+  const { src, g } = talk, t = ac.currentTime; talk = null;
+  try { g.gain.setValueAtTime(1, t); g.gain.linearRampToValueAtTime(0, t + .22); src.stop(t + .24); } catch (e) {}
 }
-// Сказать реплики по очереди. Обещание выполняется, когда дедушка договорил или его перебили
+function preload(...ids) { if (ac && !store.mute) ids.filter(hasVoice).forEach((id) => voiceBuf(id).catch(() => {})); }
 async function speak(...ids) {
   ids = ids.filter((id) => id && hasVoice(id));
-  if (!ids.length || !ac || store.mute) return;
   quiet();
+  if (!ids.length || !ac || store.mute) return;
   const my = turn;
   for (const id of ids) {
     let b;
-    // Ход без голоса лучше, чем пауза: медленную сеть ждём недолго
-    try { b = await Promise.race([voiceBuf(id), sleep(id.startsWith('hod-') ? 1500 : 6000)]); } catch (e) { continue; }
-    if (!b && my === turn) continue;
+    try { b = await Promise.race([voiceBuf(id), sleep(5000)]); } catch (e) { continue; }
     if (my !== turn) return;
+    if (!b) continue;
     await new Promise((end) => {
-      talk = ac.createBufferSource(); talk.buffer = b; talk.connect(ac.destination);
-      talk.onended = end; lips(true); talk.start();
+      const src = ac.createBufferSource(), g = ac.createGain();
+      src.buffer = b; src.connect(g).connect(ac.destination); src.onended = end;
+      talk = { src, g }; glow(true); src.start();
     });
     if (my !== turn) return;
+    if (id !== ids[ids.length - 1]) { glow(false); await sleep(350); if (my !== turn) return; }
   }
-  talk = null; lips(false);
+  talk = null; glow(false);
 }
-// Реплики дуэли приходят готовым текстом: ищем в нём озвученные фразы
+// Приветствия разделов звучат один раз за визит
+const greet = (id) => { if (told.has(id)) return; told.add(id); speak(id); };
 function dedSays(html) {
-  if (typeof DUEL_LINES === 'undefined') return;
   const t = html.replace(/<[^>]+>/g, '').toLowerCase();
-  const hit = Object.entries(DUEL_LINES).map(([id, x]) => [t.indexOf(x.toLowerCase()), id]).filter((x) => x[0] >= 0).sort((a, b) => a[0] - b[0]).map((x) => x[1]);
-  if (hit.length) speak(...hit); else if (t.trim()) quiet();
+  if (!t.trim()) return;
+  const id = Object.keys(DUEL_LINES).find((k) => hasVoice(k) && t.includes(DUEL_LINES[k].toLowerCase()));
+  if (id) speak(id); else quiet();
 }
 
 // ---------- Дедушка ----------
-const cache = {};
-let mood = 0, rest = 0;
-const clip = (n) => cache[n] || (cache[n] = fetch(FX[n]).then((r) => { if (!r.ok) throw 0; return r.blob(); }).catch((e) => { delete cache[n]; throw e; }));
-const ded = () => '<div class="ded"><img src="' + FX.idle + '" alt="Дедушка"></div>';
+// Неподвижный портрет в медальоне. Говорит — мягко светится ободок. Радуется один раз, в конце урока.
+const ded = (joy) => `<div class="ded${joy ? ' joy' : ''}"><img src="${FX.ded}" alt="Дедушка"><img src="${FX.rad}" alt=""></div>`;
 const sayBox = (html) => `<div class="say">${ded()}<div class="bubble" aria-live="polite">${html}</div></div>`;
-function hush() { mood++; clearTimeout(rest); quiet(); }
-// Новый кадр проступает поверх старого, поэтому рывка нет
-function show(src, t) {
-  const box = $('.ded', pageEl);
-  if (!box) return;
-  const img = new Image();
-  img.alt = ''; img.style.opacity = 0;
-  img.onload = () => {
-    if (t !== mood || !box.isConnected) return;
-    const old = [...box.children];
-    box.append(img); img.offsetWidth; img.style.opacity = 1;
-    old.forEach((o) => { o.style.opacity = 0; setTimeout(() => o.remove(), 300); });
-  };
-  img.src = src;
-}
-function react(name, hold = 3400) {
-  const t = ++mood;
-  clearTimeout(rest);
-  clip(name).then((blob) => {
-    if (t !== mood) return;
-    const url = URL.createObjectURL(blob);
-    show(url, t); setTimeout(() => URL.revokeObjectURL(url), 9000);
-    if (hold) rest = setTimeout(() => { if (t === mood) show(FX.idle, ++mood); }, hold);
-  }).catch(() => {});
-}
-// Пока звучит голос, у дедушки двигаются губы
-// Между короткими репликами губы не останавливаем, иначе дедушка дёргается
-function lips(on) {
-  clearTimeout(lips.off);
-  if (on) { if (!lips.on || !$('.ded', pageEl)?.dataset.talk) { lips.on = true; const d = $('.ded', pageEl); if (d) d.dataset.talk = 1; react('talk', 0); } return; }
-  if (!lips.on) return;
-  lips.off = setTimeout(() => { lips.on = false; const d = $('.ded', pageEl); if (d) { delete d.dataset.talk; show(FX.idle, ++mood); } }, 420);
-}
+function hush() { quiet(); }
+function glow(on) { document.querySelectorAll('.ded').forEach((d) => d.classList.toggle('says', on)); }
+const joy = (on) => $('.ded', pageEl)?.classList.toggle('joy', on);
 document.addEventListener('visibilitychange', () => { if (document.hidden) quiet(); });
 const sndIcon = () => { $('#snd').classList.toggle('off', store.mute); $('#snd').ariaLabel = store.mute ? 'Включить звук' : 'Выключить звук'; };
 $('#snd').onclick = () => { store.mute = !store.mute; if (store.mute) quiet(); keep(); sndIcon(); };
@@ -235,8 +202,13 @@ function lesson({ name, right, side, pre = '', steps, finish, vid = '' }) {
   board.set(pos[0].s, pos[0].last);
   let n = -1, busy = false, solved = true, miss = 0, hints = 0, rec, since;
   const alive = () => token === live;
-  const write = (html, cls = '') => { bubble.className = 'bubble ' + cls; bubble.innerHTML = html; };
-  const line = (id, cls = '') => { write(LINES[id], cls); speak(id); };
+  // Если реплика выше отведённого места, убираем запись хода, затем приписку: вёрстка не прыгает
+  const write = (html, cls = '') => {
+    bubble.className = 'bubble ' + cls; bubble.innerHTML = html;
+    const room = parseFloat(bubble.style.minHeight);
+    for (const q of ['.nota', '.seen']) if (room && $('.seen', bubble) && bubble.offsetHeight > room + 1) $(q, bubble)?.remove();
+  };
+  const line = (id, cls = '') => write(LINES[id], cls);
   const key = () => vid && `${vid}-${n + 1}`;
   const voice = (kind) => vid && `${vid}-${n + 1}${kind}`;
   const ui = () => {
@@ -247,22 +219,21 @@ function lesson({ name, right, side, pre = '', steps, finish, vid = '' }) {
     $('.prog i').style.width = ((n + (solved ? 1 : .5)) / steps.length) * 100 + '%';
   };
   async function open(i) {
-    n = i; busy = true; miss = hints = 0; quiet();
+    n = i; busy = true; miss = hints = 0; quiet(); joy(false);
     const st = steps[i];
     $('#tail').innerHTML = '';
     if (st.ask) {
       solved = false; busy = false; since = Date.now(); rec = { miss: 0, greedy: 0, quick: 0, hint: 0, sac: st.sac || 0 };
-      write(`<b>${st.t}</b>`); board.ask(answer); ui(); speak(voice('-vopros'));
+      write(`<b>${st.t}</b>`); board.ask(answer); ui();
       return;
     }
     solved = true; board.ask(null);
     const moves = st.m.split(' ');
     write(`<div class="nota">${nota(moves, pos[i].ply)}</div>${st.t}`); ui();
     for (const t of moves) {
-      await sleep(calm ? 60 : vid && hasVoice(moveLine(t).id) && !store.mute ? 130 : 330);
+      await sleep(calm ? 60 : 380);
       if (!alive() || n !== i || !busy) return;
       board.go(Chess.san(board.state, t));
-      if (vid) await speak(moveLine(t).id);
     }
     await sleep(calm ? 0 : 260);
     if (!alive() || n !== i || !busy) return;
@@ -277,9 +248,10 @@ function lesson({ name, right, side, pre = '', steps, finish, vid = '' }) {
     watch.streak = clean ? watch.streak + 1 : 0;
     const seen = !vid ? '' : shown ? 'pokazal' : watch.streak === 3 ? 'seriya-3' : watch.streak === 6 ? 'seriya-6' : rec.miss && !rec.hint ? 'so-vtoroy' : '';
     write(`${san ? `<div class="nota">${nota([san], pos[n].ply)}</div>` : ''}${st.ok}${seen ? `<div class="seen">${LINES[seen]}</div>` : ''}`, 'good');
-    if (final) setTimeout(() => sound('Confirmation'), hasVoice(voice('-otvet')) && !store.mute ? 0 : 250);
-    const id = voice('-otvet');
-    if (vid && hasVoice(id)) speak(moveLine(st.ask).id, id, seen); else react(shown ? 'vo' : final ? 'ha' : ['krasivo', 'vo'][n % 2]);
+    if (final) setTimeout(() => sound('Confirmation'), 250);
+    // Голос вступает, когда фигура уже встала на место
+    if (final) joy(true);
+    if (vid) { const my = turn; wait = setTimeout(() => my === turn && speak(voice('-otvet')), final ? 750 : 450); }
     ui();
     if (n === steps.length - 1) end();
   }
@@ -291,7 +263,7 @@ function lesson({ name, right, side, pre = '', steps, finish, vid = '' }) {
     const ms = Date.now() - since; since = Date.now();
     miss++; rec.miss++; if (board.state.b[m.to]) rec.greedy++; if (ms < 2500) rec.quick++;
     note(key(), rec); keep();
-    if (miss > 1) { hints = rec.hint = 1; write(st.hint, 'bad'); speak(voice('-podskazka')); hint(); } else { line(wrongLine(m, board, st, ms, miss), 'bad'); if (!talk) react(['oy', 'palec', 'priehali'][rec.miss % 3]); }
+    if (miss > 1) { hints = rec.hint = 1; write(st.hint, 'bad'); hint(); } else { line(wrongLine(m, board, st, ms, miss), 'bad'); }
     ui();
   }
   function hint() { board.draw([{ orig: Chess.name(Chess.san(board.state, steps[n].ask).from), brush: 'green' }]); }
@@ -300,12 +272,12 @@ function lesson({ name, right, side, pre = '', steps, finish, vid = '' }) {
   const more = () => finish.tail && !$('#tail').innerHTML;
   function tail() {
     $('#tail').innerHTML = finish.tail; ui();
-    if (vid) { speak(vid + '-zashchita'); if (!talk) react('palec'); }
+    quiet();
     setTimeout(() => alive() && $('#tail').scrollIntoView({ behavior: calm ? 'auto' : 'smooth', block: 'center' }), 60);
   }
   next.onclick = () => {
     if (!solved) {
-      if (!hints) { hints = rec.hint = 1; note(key(), rec); keep(); write(steps[n].hint); speak(voice('-podskazka')); hint(); ui(); return; }
+      if (!hints) { hints = rec.hint = 1; note(key(), rec); keep(); write(steps[n].hint); hint(); ui(); return; }
       win(Chess.san(board.state, steps[n].ask), true); return;
     }
     if (busy) { // не дождался показа: ставим итоговую позицию
@@ -318,7 +290,24 @@ function lesson({ name, right, side, pre = '', steps, finish, vid = '' }) {
     if (n < 1) return;
     busy = false; board.set(pos[n - 1].s, pos[n - 1].last); open(n - 1);
   };
-  if (vid) preload(steps.flatMap((st, k) => { const v = `${vid}-${k + 1}`, m = (st.ask || st.m).split(' ').map((x) => moveLine(x).id); return st.ask ? [v + '-vopros', ...m, v + '-otvet', v + '-podskazka'] : [...m, v]; }).concat(vid + '-zashchita', 'ne-to', 'ne-to-vzyatie', 'ne-to-tiho'));
+  if (vid) preload(...VOICE.filter((id) => id.startsWith(vid + '-')));
+  // Место под самую длинную реплику занято сразу: дедушка и кнопки не съезжают, когда меняется текст
+  const reserve = () => {
+    if (!alive()) return;
+    const probe = bubble.cloneNode(), wide = bubble.offsetWidth; let top = 0;
+    probe.style.cssText = `position:absolute;visibility:hidden;min-height:0;left:0;top:0;width:${wide}px`;
+    bubble.parentNode.appendChild(probe);
+    steps.forEach((st, i) => {
+      const nt = `<div class="nota">${nota((st.ask || st.m).split(' '), pos[i].ply)}</div>`;
+      for (const h of st.ask ? [`<b>${st.t}</b>`, nt + st.ok, st.hint] : [nt + st.t]) { probe.innerHTML = h; top = Math.max(top, probe.offsetHeight); }
+    });
+    probe.remove(); bubble.style.minHeight = Math.max(top, 84) + 'px';
+    // Кнопки не должны заезжать под нижнюю панель: на низком экране доска чуть меньше
+    const wrap = $('.board-w'); wrap.style.cssText = '';
+    const over = next.getBoundingClientRect().bottom + scrollY + 6 - $('#bar button').getBoundingClientRect().top;
+    if (over > 0) { wrap.style.minWidth = 0; wrap.style.width = Math.max(224, wrap.offsetWidth - over) + 'px'; }
+  };
+  reserve(); document.fonts && document.fonts.ready.then(reserve);
   open(0);
 }
 
@@ -326,11 +315,11 @@ function lesson({ name, right, side, pre = '', steps, finish, vid = '' }) {
 const courseCard = (from, h, t, b) => `<div class="course"><h3>${h}</h3><p>${t}</p><a class="btn" target="_blank" rel="noopener" href="${course(from)}">${b}</a><small>Автор: Александр Савельев, КМС, 2600 на Lichess</small></div>`;
 const title = (e, h, t) => `<div class="title"><span class="eyebrow">${e}</span><h2>${h}</h2><p>${t}</p></div>`;
 function screen(html) { live++; hush(); pageEl.innerHTML = html; scrollTo(0, 0); }
-function finishScreen({ h, line, t, card, again, nextId, mood: m = 'ha' }) {
-  screen(`<div class="finish">${ded()}<h2>${h}</h2><p>${t}</p></div>${card}<button class="btn alt" id="nx">Дальше: ${ITEMS[nextId].name.toLowerCase()}</button><button class="link" id="ag">${again[0]}</button>`);
+function finishScreen({ h, line, t, card, again, nextId }) {
+  screen(`<div class="finish">${ded(true)}<h2>${h}</h2><p>${t}</p></div>${card}<button class="btn alt" id="nx">Дальше: ${ITEMS[nextId].name.toLowerCase()}</button><button class="link" id="ag">${again[0]}</button>`);
   $('#nx').onclick = () => openItem(nextId);
   $('#ag').onclick = again[1];
-  if (hasVoice(line)) speak(line); else react(m, 0);
+  speak(line);
 }
 // Окно с картинкой, как сертификат в курсе: поделиться, скачать или удержать пальцем
 async function shareImage(src, file, text, head) {
@@ -358,7 +347,7 @@ function notebook() {
     `<div class="sheet">${TRAPS.map((x, i) => `<button class="row ${did('trap' + i) ? 'done' : ''}" data-i="${i}"><b>${x.name}</b><p>${x.lead}</p><small>${x.side === 'w' ? 'За белых' : 'За чёрных'} · ${x.tag}</small><i>${did('trap' + i) ? '✓' : i + 1}</i></button>`).join('')}</div>` +
     courseCard('notebook', 'В тетради 5 ловушек. В курсе 41', 'Мат в первые ходы, удары по f7, наказание за жадность. Каждую ставишь сам, а потом защищаешься от неё.', 'Посмотреть все 41'));
   pageEl.querySelectorAll('.row').forEach((b) => (b.onclick = () => trap(+b.dataset.i)));
-  speak('tetrad-vstuplenie');
+  greet('tetrad-vstuplenie');
 }
 function trap(i) {
   const x = TRAPS[i];
@@ -383,7 +372,7 @@ function hunt(i = 0) {
     hunt.seen = true;
     screen(title('Золотой ферзь', 'Охота <em>на ферзя</em>', 'Пять позиций из дебюта. В каждой соперник только что ошибся. Забери ферзя.') + sayBox(LINES['ferz-vstuplenie']) + `<button class="btn" id="go">Начать охоту</button>`);
     $('#go').onclick = () => hunt(0);
-    if (hasVoice('ferz-vstuplenie')) speak('ferz-vstuplenie'); else react('smotri');
+    greet('ferz-vstuplenie');
     return;
   }
   lesson({
@@ -415,7 +404,7 @@ function map() {
   pageEl.querySelectorAll('.tabs button').forEach((b) => (b.onclick = () => { tab = b.dataset.t; fill(); }));
   fill();
   $('#savemap').onclick = () => shareImage('map.png', 'Карта-дебютов.png', 'Карта дебютов дедушки', 'Карта дебютов');
-  speak('karta-vstuplenie');
+  greet('karta-vstuplenie');
 }
 function opening(i) {
   const x = OPENINGS[i];
@@ -433,13 +422,13 @@ function opening(i) {
 function film() {
   screen(`<div class="reel"><span class="eyebrow">Немое кино · 1858</span><h2>Партия в опере</h2><p>Самая знаменитая короткая партия в истории. Четыре хода в ней сделаешь ты.</p><div class="who"><span>Пол Морфи</span><i>против</i><span>герцога и графа</span></div></div>
     ${sayBox(LINES['kino-vstuplenie'])}<button class="btn" id="go">Погасить свет</button>`);
-  if (hasVoice('kino-vstuplenie')) speak('kino-vstuplenie'); else react('tss');
+  greet('kino-vstuplenie');
   $('#go').onclick = () => lesson({
     ...FILM, name: 'Партия в опере', right: 'Париж, 1858', vid: 'kino',
     finish: {
       label: 'Финальные титры', done: () => done('4'),
       next: () => finishScreen({
-        h: 'Браво!', line: 'kino-itog', t: 'Морфи отдал коня, ладью и ферзя. Но партию он выиграл раньше: соперники ошиблись уже в дебюте.', nextId: 5, mood: 'krasivo', again: ['Посмотреть ещё раз', film],
+        h: 'Браво!', line: 'kino-itog', t: 'Морфи отдал коня, ладью и ферзя. Но партию он выиграл раньше: соперники ошиблись уже в дебюте.', nextId: 5, again: ['Посмотреть ещё раз', film],
         card: courseCard('film_end', 'Морфи рядом не будет. Будет ловушка', 'Красиво выигрывают на ошибках в дебюте. В курсе собраны те, которые соперники делают чаще всего.', 'Забрать 41 ловушку'),
       }),
     },
@@ -529,18 +518,18 @@ function askNick(msg = 'partii-vstuplenie', cls = '') {
   screen(title('Твои партии', 'Где ты теряешь <em>очки</em>', 'Посмотрю последние 100 партий и покажу, что исправить.') + sayBox(LINES[msg]) +
     `<form class="nick"><label for="nick">Твой ник на Lichess</label><input id="nick" maxlength="80" autocomplete="off" autocapitalize="off" autocorrect="off" spellcheck="false" placeholder="например, petya1982" value="${store.nick || ''}"><button class="btn">Посмотри, дедушка</button></form><p class="small">Пароль не нужен: партии на Lichess открыты всем. Я их никуда не отправляю.</p>`);
   if (cls) $('.bubble').classList.add(cls);
-  if (hasVoice(msg)) speak(msg); else react(cls ? 'pochemu' : 'hm');
+  if (cls) speak(msg); else greet(msg);
   $('.nick').onsubmit = (e) => {
     e.preventDefault();
     const v = $('#nick').value.trim().replace(/^.*lichess\.org\/@\//i, '').replace(/[/?#@].*$/, '');
-    if (!/^[\w-]{2,30}$/.test(v)) { $('.bubble').innerHTML = LINES['partii-net']; $('.bubble').classList.add('bad'); react('pochemu'); return; }
+    if (!/^[\w-]{2,30}$/.test(v)) { $('.bubble').innerHTML = LINES['partii-net']; $('.bubble').classList.add('bad'); speak('partii-net'); return; }
     look(v);
   };
 }
 async function look(nick) {
   screen(title('Твои партии', 'Смотрю, <em>смотрю…</em>', '') + sayBox(LINES['partii-smotryu']) + '<div class="prog big"><i></i></div><p class="small" id="stat">Открываю партии</p>');
   const token = live, bar = (v, t) => { if (token !== live) return; $('.prog i').style.width = v * 100 + '%'; $('#stat').textContent = t; };
-  speak('partii-smotryu'); if (!talk) react('hm', 0);
+  speak('partii-smotryu');
   const t0 = Date.now();
   let rep;
   try {
@@ -576,7 +565,7 @@ function report() {
     ${tot.length ? `<p class="small">Всего за ${plural(R.n, 'партию', 'партии', 'партий')}: ${tot.map((x) => `${x[1]} — ${plural(x[2], 'раз', 'раза', 'раз')}`).join(', ')}.</p>` : ''}` +
     courseCard('games', first ? `Тебе нужна глава «${CHAPTERS[ch]}»` : 'Проверь себя на ловушках', first ? 'Я сужу по твоим партиям. В курсе ты отработаешь такие позиции на доске, пока рука не запомнит.' : 'В курсе 41 ловушка: ставишь сам и учишься не попадаться.', 'Посмотреть курс') +
     '<button class="btn alt" id="toletter">Дедушка напишет тебе письмо</button><button class="link" id="other">Посмотреть другой ник</button>');
-  if (hasVoice(line)) speak(line); else react(R.top.length ? 'smotri' : 'vo');
+  if (!R.told) { R.told = 1; speak(line); }
   pageEl.querySelectorAll('.finds button').forEach((b) => (b.onclick = () => fix(+b.dataset.i)));
   $('#toletter').onclick = () => openItem(5);
   $('#other').onclick = () => askNick();
@@ -644,7 +633,7 @@ $('.box').onclick = async (e) => {
 let opening1 = false;
 async function unlock() {
   if (opening1) return;
-  opening1 = true; eventKey('open'); wake(); preload(['otkrytie', 'tetrad-vstuplenie', 'ferz-vstuplenie', 'kino-vstuplenie']);
+  opening1 = true; eventKey('open'); wake(); preload('otkrytie', 'tetrad-vstuplenie', 'ferz-vstuplenie', 'karta-vstuplenie', 'kino-vstuplenie');
   const key = $('.key'), lid = $('.lid'), glow = $('.glow');
   const play = (el, frames, opt) => el.animate ? el.animate(frames, { fill: 'forwards', ...opt }).finished.catch(() => {}) : sleep(0);
   if (!calm && key.animate) {
@@ -668,7 +657,6 @@ async function unlock() {
   }
   homeEl.classList.add('open'); refresh();
   $('.box').querySelectorAll('button').forEach((b) => (b.tabIndex = 0));
-  ['talk', 'krasivo', 'oy', 'vo'].forEach((n) => clip(n).catch(() => {}));
   speak('otkrytie');
 }
 $('#turn').onclick = $('.lid').onclick = unlock;
@@ -691,6 +679,5 @@ function voiceLines() {
   OPENINGS.forEach((x, i) => walk('karta-' + (i + 1), x, 'Карта. ' + x.name));
   walk('kino', FILM, 'Кино. Партия в опере');
   for (const [id, t] of Object.entries(DUEL_LINES)) add(id, t, 'Дуэль', '');
-  for (const x of [...TRAPS, ...HUNT, ...OPENINGS, FILM]) for (const st of x.steps) for (const m of (st.ask || st.m).split(' ')) { const v = moveLine(m); add(v.id, v.text, 'Ходы', 'ход'); }
   return out;
 }
