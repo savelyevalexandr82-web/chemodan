@@ -29,7 +29,7 @@ header,
 header {
   border-bottom: 1px solid #d6bc93;
   padding-bottom: 14px;
-  font: bold 17px Georgia;
+  font: bold 17px Playfair, Georgia;
 }
 small {
   font: bold 11px Arial;
@@ -39,7 +39,7 @@ small {
 }
 h1,
 h2 {
-  font: bold clamp(38px, 5.6vw, 78px)/1.02 Georgia;
+  font: bold clamp(38px, 5.6vw, 78px)/1.02 Playfair, Georgia;
   letter-spacing: -0.04em;
   margin: 20px 0;
 }
@@ -190,7 +190,7 @@ button.alt {
   padding: 10px;
   background: #ffffff75;
   border-radius: 10px;
-  font: 16px/1.7 Georgia;
+  font: 16px/1.7 Playfair, Georgia;
 }
 .line strong {
   color: var(--wine);
@@ -645,7 +645,7 @@ button:active:not(.sq) {
   align-self: center;
 }
 .trap strong {
-  font: bold 16px Georgia;
+  font: bold 16px Playfair, Georgia;
 }
 .trap span {
   grid-column: 1 / -1;
@@ -775,7 +775,7 @@ header {
   color: #68472a;
 }
 .course strong {
-  font: bold 19px Georgia;
+  font: bold 19px Playfair, Georgia;
   color: #372317;
 }
 .pair {
@@ -818,7 +818,7 @@ header {
 }
 .proof b {
   display: block;
-  font: bold 34px Georgia;
+  font: bold 34px Playfair, Georgia;
   color: var(--wine);
   letter-spacing: -0.02em;
 }
@@ -898,7 +898,7 @@ header {
   text-align: center;
 }
 .share-in > b {
-  font: bold 22px Georgia;
+  font: bold 22px Playfair, Georgia;
 }
 .share-in img {
   width: 100%;
@@ -1595,7 +1595,7 @@ function pick(x) {
 // Результат и ссылка на курс с числом звёзд в utm_content.
 const COURSE = "https://alexsaveliev.ru/lovushki";
 const link = (content) =>
-  `${COURSE}?utm_source=quiz&utm_medium=result&utm_campaign=three_traps&utm_content=${content}`;
+  `${COURSE}?utm_source=chemodan&utm_medium=leadmagnet&utm_campaign=klyuch&utm_content=duel_${content}`;
 // Глава курса, из которой взята каждая ловушка.
 const chapters = ["Глава 1 · Мат в первые ходы", "Глава 3 · Жадность наказуема", "Глава 1 · Мат в первые ходы"];
 // Сколько раз на Lichess сделали ошибочный ход каждой ловушки (Lichess Opening
